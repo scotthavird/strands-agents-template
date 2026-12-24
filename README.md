@@ -1,5 +1,8 @@
 # Strands Agents Template
 
+[![CI](https://github.com/scotthavird/strands-agents-template/actions/workflows/ci.yml/badge.svg)](https://github.com/scotthavird/strands-agents-template/actions/workflows/ci.yml)
+[![Last tested with strands-agents](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fscotthavird%2Fstrands-agents-template%2Fmain%2Fconstraints.txt&search=strands-agents%3D%3D(%5B%5Cd.%5D%2B)&replace=%241&label=last%20tested%20with%20strands-agents)](constraints.txt)
+
 An opinionated, modern starter for **[Strands Agents](https://strandsagents.com)**.
 Clone, set provider credentials, run one command — and you get every canonical
 pattern an engineer needs to ship a real multi-agent app.
@@ -19,11 +22,11 @@ spend a week stitching from the docs:
 | 🐝 | **`Swarm`** with handoffs, shared memory, entry-point routing | `examples/swarm/research_swarm.py` |
 | 🔌 | **MCP** integration via stdio (`uvx`) — pulls AWS docs tools | `examples/mcp/stdio_mcp_example.py` |
 | 🛠️ | `@tool` decorator (function-style) + class-style with `@tool` methods | `src/strands_template/tools/` |
-| 🔎 | Serper.dev web search + `http_request` (graceful no-key fallback) | `tools/serper_search.py` + `agents.py` |
+| 🔎 | Serper.dev web search + Strands' `web_fetch` (graceful no-key fallback) | `tools/serper_search.py` + `agents.py` |
 | 📚 | Plain-text knowledge files injected into every agent's system prompt | `knowledge/company_brief.txt` |
 | 🧠 | `SlidingWindowConversationManager` + `FileSessionManager` REPL | `main.py:chat` |
-| 🎯 | **Per-agent model right-sizing** — Haiku 4.5 / Sonnet 4.6 / Opus 4.7 | `agents.py:_build_model` |
-| 🧱 | `agent.structured_output(AnalysisReport, …)` Pydantic schema | `workflow.py` + `schemas.py` |
+| 🎯 | **Per-agent model right-sizing** — Haiku 5.5 / Sonnet 5.6 / Opus 5.6 | `agents.py:_build_model` |
+| 🧱 | `agent(…, structured_output_model=AnalysisReport)` Pydantic schema | `workflow.py` + `schemas.py` |
 | 🛡️ | Markdown-shape guardrail with up-to-2 retries | `schemas.py:ensure_markdown_report` |
 | 🔁 | Provider auto-switch — Bedrock-first, Anthropic API alternative | `agents.py:_build_model` |
 | 📡 | Console `HookProvider` printing tool start/complete | `observability.py:ConsoleHookProvider` |
@@ -61,24 +64,28 @@ and (if you set `SERPER_API_KEY`) genuine web-sourced findings.
   ┌────────────┐  context   ┌────────────┐   context    ┌────────────┐
   │ researcher │ ─────────▶ │  analyst   │ ───────────▶ │   editor   │
   └────────────┘            └────────────┘              └────────────┘
-   Claude Haiku 4.5          Claude Sonnet 4.6           Claude Opus 4.7
+   Claude Haiku 5.5          Claude Sonnet 5.6           Claude Opus 5.6
    serper_search             DataAnalyzer methods        (no tools — writes)
-   http_request              structured_output(...)      guardrail + retries
+   web_fetch                 structured_output_model     guardrail + retries
    word_count                AnalysisReport (Pydantic)   1M context
 ```
 
 Each agent's model is **right-sized to its workload**:
 
-- **researcher** — Haiku 4.5 (cheap, fast, tool-call-heavy). Many small
+- **researcher** — Haiku 5.5 (cheap, fast, tool-call-heavy). Many small
   tool calls dominate latency, so a lightweight model wins.
-- **analyst** — Sonnet 4.6 best-in-class for `agent.structured_output(AnalysisReport, …)`.
-- **editor** — Opus 4.7 (1M context handles the full upstream research dump
+- **analyst** — Sonnet 5.6, for reliable `AnalysisReport` structured output.
+- **editor** — Opus 5.6 (1M context handles the full upstream research dump
   without truncation), guardrail with up-to-2 retries on too-short or
   unstructured output.
 
-The default `MODEL` env var is the fallback used by any agent without a
-per-agent override (`RESEARCHER_MODEL` / `ANALYST_MODEL` / `EDITOR_MODEL`).
-Setting all three to a single model is fine if you want a uniform run.
+On Bedrock the editor defaults to Opus 5.5 instead: Bedrock refuses Opus 5.6
+until your AWS account has 30-day data retention turned on. Once it does, set
+`EDITOR_MODEL=global.anthropic.claude-opus-5-6`. If your Anthropic organization
+uses zero data retention, set `EDITOR_MODEL=claude-opus-5-5`.
+
+To change one agent, set `RESEARCHER_MODEL`, `ANALYST_MODEL` or `EDITOR_MODEL`.
+To run every agent on one model, set `MODEL`; the per-agent variables win over it.
 
 ### Provider selection
 
@@ -148,6 +155,19 @@ docker compose run --rm agent pytest                    # tool + guardrail unit 
 RUN_INTEGRATION=1 docker compose run --rm agent pytest  # also hit a real LLM
 ```
 
+## Staying current with Strands
+
+`constraints.txt` records the upstream versions this template was last tested
+with (the badge at the top reads it), and the Docker image installs exactly
+those. To try the newest releases instead, run `pip install -e ".[dev]"`
+without it.
+
+CI runs the tests on every pull request, on every push to `main`, and every
+Monday against the newest upstream releases. No API keys are needed. If the
+weekly run fails it opens an issue, or comments on the one already open.
+Dependabot proposes updates to `constraints.txt`, the Docker base image and the
+GitHub Actions each week.
+
 ## Customising
 
 Forking this for a new project? Run:
@@ -188,7 +208,7 @@ These are commented out in the template — flip them on when you need them:
 
 1. **Run it.** `docker compose run --rm agent python -m strands_template.main` and watch the console output — the `ConsoleHookProvider` prints every tool call.
 2. **Open `agents.py`.** All three agents and the provider auto-switch are one screen of code.
-3. **Open `workflow.py`.** Sequential pipeline with `structured_output` and the markdown guardrail.
+3. **Open `workflow.py`.** Sequential pipeline with structured output and the markdown guardrail.
 4. **Compare `examples/graph/` and `examples/swarm/`.** Same agents, different topologies.
 5. **Pin docs:** [Quickstart](https://strandsagents.com/docs/user-guide/quickstart/python/) · [Tools](https://strandsagents.com/docs/user-guide/concepts/tools/python-tools/) · [MCP](https://strandsagents.com/docs/user-guide/concepts/tools/mcp-tools/) · [Multi-agent](https://strandsagents.com/docs/user-guide/concepts/multi-agent/) · [Hooks](https://strandsagents.com/docs/user-guide/concepts/agents/hooks/) · [Observability](https://strandsagents.com/docs/user-guide/observability-evaluation/observability/)
 

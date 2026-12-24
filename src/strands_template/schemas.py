@@ -1,6 +1,6 @@
 """Pydantic schemas + the report-shape guardrail.
 
-`AnalysisReport` is what the analyst produces via `agent.structured_output()`.
+`AnalysisReport` is what the analyst produces via `structured_output_model=`.
 `ensure_markdown_report` is the editor-side guardrail — equivalent to crewAI's
 `guardrail=` function with retries — applied to the final markdown.
 """

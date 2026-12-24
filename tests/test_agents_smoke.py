@@ -21,7 +21,24 @@ def test_agents_assemble(monkeypatch):
         assert agent is not None
         assert getattr(agent, "name", expected_name) == expected_name
         assert getattr(agent, "system_prompt", "")
-    assert len(getattr(researcher, "tool_names", []) or researcher.tool_registry.registry) >= 1
+    assert set(researcher.tool_names) == {"serper_search", "web_fetch", "word_count"}
+
+
+@pytest.mark.parametrize("api_key", ["test-key-not-real", ""], ids=["anthropic", "bedrock"])
+@pytest.mark.parametrize("role", ["researcher", "analyst", "editor"])
+def test_default_models(monkeypatch, api_key, role):
+    """Defaults are ids this Strands release knows, sent without the removed sampling parameters."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", api_key)
+    for name in ("MODEL", f"{role.upper()}_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+
+    from strands_template.agents import _build_model
+
+    model = _build_model(role)
+    config = model.get_config()
+    assert config["model_id"].startswith("claude-" if api_key else "global.anthropic.claude-")
+    assert model.model_info, f"Strands has no model info for {config['model_id']}"
+    assert "temperature" not in {**config, **(config.get("params") or {})}
 
 
 def test_workflow_imports():

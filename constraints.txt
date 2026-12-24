@@ -1,0 +1,6 @@
+# Upstream versions this template was last tested with.
+# Dependabot updates these, and CI tests each update before it is merged.
+strands-agents==1.71.0
+anthropic==2.25.0
+mcp==2.3.0
+pydantic==2.14.4

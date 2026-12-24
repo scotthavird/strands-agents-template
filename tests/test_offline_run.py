@@ -1,0 +1,102 @@
+"""Run the real pipeline and chat REPL against a scripted model — no API key, no network.
+
+These drive the actual Strands event loop, so an upstream change to agent
+calls, structured output, hooks or sessions fails here.
+"""
+from __future__ import annotations
+
+import json
+import runpy
+from pathlib import Path
+
+import pytest
+from strands.models import Model
+
+from strands_template import agents, main, workflow
+
+_EXAMPLES = sorted((Path(__file__).parents[1] / "examples").rglob("*.py"))
+
+_REPORT = "# Report\n\n" + "".join(f"## Section {i}\n{'Some detail. ' * 40}\n\n" for i in range(3))
+_ANALYSIS = {
+    "topic": "OpenCV",
+    "summary": "A summary.",
+    "key_findings": [{"claim": f"claim {i}", "evidence": "evidence"} for i in range(3)],
+}
+
+
+class ScriptedModel(Model):
+    """Fills in the structured-output tool when it is offered, otherwise replies with a report."""
+
+    def __init__(self):
+        self.seen: list = []
+
+    def update_config(self, **model_config):
+        pass
+
+    def get_config(self):
+        return {"model_id": "scripted"}
+
+    async def structured_output(self, output_model, prompt, system_prompt=None, **kwargs):
+        raise NotImplementedError("the template uses structured_output_model instead")
+        yield
+
+    async def stream(self, messages, tool_specs=None, system_prompt=None, **kwargs):
+        self.seen.append([m["content"][0].get("text") for m in messages])
+        wants_analysis = any(spec["name"] == "AnalysisReport" for spec in tool_specs or [])
+        yield {"messageStart": {"role": "assistant"}}
+        if wants_analysis:
+            yield {"contentBlockStart": {"start": {"toolUse": {"toolUseId": "t1", "name": "AnalysisReport"}}}}
+            yield {"contentBlockDelta": {"delta": {"toolUse": {"input": json.dumps(_ANALYSIS)}}}}
+        else:
+            yield {"contentBlockDelta": {"delta": {"text": _REPORT}}}
+        yield {"contentBlockStop": {}}
+        yield {"messageStop": {"stopReason": "tool_use" if wants_analysis else "end_turn"}}
+
+
+@pytest.fixture
+def model(monkeypatch):
+    scripted = ScriptedModel()
+    monkeypatch.setattr(agents, "_build_model", lambda role: scripted)
+    return scripted
+
+
+def test_workflow_runs_end_to_end(model, monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    assert workflow.run_workflow("OpenCV") == _REPORT
+    assert (tmp_path / "report.md").read_text() == _REPORT
+    assert '"claim": "claim 0"' in model.seen[-1][0], "the editor should receive the analyst's report"
+    assert "✓  AnalysisReport" in capsys.readouterr().out, "ConsoleHookProvider should log tool calls"
+
+
+def test_chat_session_survives_a_restart(model, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["strands-chat", "my-session"])
+
+    def chat(line):
+        lines = iter([line])
+
+        def fake_input(_prompt):
+            try:
+                return next(lines)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr("builtins.input", fake_input)
+        main.chat()
+
+    chat("first message")
+    chat("second message")
+    assert model.seen[-1] == ["first message", _REPORT, "second message"]
+
+
+@pytest.mark.parametrize("path", _EXAMPLES, ids=lambda p: p.name)
+def test_examples_import(path):
+    runpy.run_path(str(path), run_name="imported")
+
+
+@pytest.mark.parametrize("name", ["research_graph.py", "research_swarm.py"])
+def test_multi_agent_examples_run(model, name, capsys):
+    path = next(p for p in _EXAMPLES if p.name == name)
+    runpy.run_path(str(path), run_name="imported")["main"]("OpenCV")
+    assert "COMPLETED" in capsys.readouterr().out

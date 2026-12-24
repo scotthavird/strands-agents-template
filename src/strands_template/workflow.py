@@ -65,7 +65,7 @@ def run_workflow(topic: str, *, write_report: bool = True) -> str:
         f"{tasks['analysis_task']['description']}\n\n"
         f"Topic: {topic}\n\nResearch brief:\n{findings}"
     )
-    report: AnalysisReport = analyst.structured_output(AnalysisReport, analysis_prompt)
+    report = analyst(analysis_prompt, structured_output_model=AnalysisReport).structured_output
 
     logger.info("report_task")
     report_prompt = (

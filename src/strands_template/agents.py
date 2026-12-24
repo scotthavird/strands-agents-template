@@ -12,24 +12,26 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yaml
 from strands import Agent
-from strands_tools import http_request
+from strands.vended_tools import web_fetch
 
 from strands_template.tools import DataAnalyzer, serper_search, word_count
 
 _DEFAULT_MODELS_BEDROCK = {
-    "researcher": "anthropic.claude-haiku-4-5-20251001-v1:0",
-    "analyst": "anthropic.claude-sonnet-4-6-20250514-v1:0",
-    "editor": "anthropic.claude-opus-4-7-20251001-v1:0",
+    "researcher": "global.anthropic.claude-haiku-5-5",
+    "analyst": "global.anthropic.claude-sonnet-5-6",
+    # Bedrock refuses Opus 5.6 unless the AWS account has 30-day data retention
+    # turned on, so the out-of-the-box default is Opus 5.5.
+    "editor": "global.anthropic.claude-opus-5-5",
 }
 
 _DEFAULT_MODELS_ANTHROPIC = {
-    "researcher": "claude-haiku-4-5",
-    "analyst": "claude-sonnet-4-6",
-    "editor": "claude-opus-4-7",
+    "researcher": "claude-haiku-5-5",
+    "analyst": "claude-sonnet-5-6",
+    "editor": "claude-opus-5-6",
 }
 
 
@@ -68,27 +70,30 @@ def _resolve_model_id(role: str) -> str:
     return table[role]
 
 
-_MAX_TOKENS = {"researcher": 2048, "analyst": 4096, "editor": 8192}
+# Output caps. Current Claude models think before they answer and thinking counts
+# towards the cap, so leave headroom above the length of the visible reply.
+_MAX_TOKENS = {"researcher": 16000, "analyst": 16000, "editor": 32000}
 
 
 def _build_model(role: str):
+    # No temperature / top_p / top_k: the Claude API rejects them since version 2026-10-21.
     model_id = _resolve_model_id(role)
-    temperature = 0.4 if role == "researcher" else 0.3
     if _is_anthropic_path():
         from strands.models.anthropic import AnthropicModel
 
         return AnthropicModel(
             model_id=model_id,
             client_args={"api_key": os.getenv("ANTHROPIC_API_KEY")},
-            max_tokens=_MAX_TOKENS[role],  # type: ignore[arg-type]  # int per upstream docs; some stub revisions type as str
-            params={"temperature": temperature},
+            max_tokens=_MAX_TOKENS[role],
         )
     from strands.models import BedrockModel
 
-    return BedrockModel(model_id=model_id, temperature=temperature)
+    return BedrockModel(model_id=model_id, max_tokens=_MAX_TOKENS[role])
 
 
-def _build_agent(role: str, configs: dict, knowledge: str, tools: list, hooks: Optional[list] = None) -> Agent:
+def _build_agent(
+    role: str, configs: dict, knowledge: str, tools: list, hooks: Optional[list] = None, **agent_kwargs: Any
+) -> Agent:
     spec = configs[role]
     system_prompt = (spec.get("system_prompt") or "").rstrip() + knowledge
     return Agent(
@@ -97,6 +102,14 @@ def _build_agent(role: str, configs: dict, knowledge: str, tools: list, hooks: O
         system_prompt=system_prompt,
         tools=tools,
         hooks=hooks or [],
+        **agent_kwargs,
+    )
+
+
+def build_editor(hooks: Optional[list] = None, **agent_kwargs: Any) -> Agent:
+    """Build the editor on its own. Extra keyword arguments go to `Agent`, e.g. `session_manager`."""
+    return _build_agent(
+        "editor", _load_yaml("config/agents.yaml"), _load_knowledge(), tools=[], hooks=hooks, **agent_kwargs
     )
 
 
@@ -114,7 +127,7 @@ def build_agents(hooks: Optional[list] = None) -> tuple[Agent, Agent, Agent]:
         "researcher",
         configs,
         knowledge,
-        tools=[serper_search, http_request, word_count],
+        tools=[serper_search, web_fetch, word_count],
         hooks=hooks,
     )
     analyst = _build_agent(
@@ -124,11 +137,5 @@ def build_agents(hooks: Optional[list] = None) -> tuple[Agent, Agent, Agent]:
         tools=[analyzer.sentiment_score, analyzer.top_terms, analyzer.key_phrases],
         hooks=hooks,
     )
-    editor = _build_agent(
-        "editor",
-        configs,
-        knowledge,
-        tools=[],
-        hooks=hooks,
-    )
+    editor = build_editor(hooks=hooks)
     return researcher, analyst, editor

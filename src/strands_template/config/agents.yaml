@@ -8,7 +8,7 @@ researcher:
 
     Use the tools available to you:
       - serper_search for live web search (when SERPER_API_KEY is configured)
-      - http_request to read specific URLs
+      - web_fetch to read a specific URL (say what you want to know from the page)
       - word_count to gauge how much content you've collected
 
     Always cite the source URL alongside any non-trivial claim. Prefer
