@@ -50,8 +50,8 @@ jobs:
       - run: docker run --rm template uvx --version
 
   weekly:
-    # Runs after the Monday tests, whatever their result.
-    if: always() && github.event_name == 'schedule'
+    # Runs after the Monday tests, whatever their result. Manual runs report too.
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: [test, docker]
     runs-on: ubuntu-latest
     permissions:

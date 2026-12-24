@@ -8,7 +8,7 @@ dependencies = [
     # 1.71 is the first release that knows the default Claude models (agents.py).
     "strands-agents[anthropic,otel,web-fetch]>=1.71",
     "pydantic>=2.11",
-    "pyyaml>=6.0",
+    "pyyaml>=6.0.2",
     "requests>=2.31",
     "mcp>=1.23",
 ]
