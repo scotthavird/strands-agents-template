@@ -24,7 +24,7 @@ spend a week stitching from the docs:
 | 🛠️ | `@tool` decorator (function-style) + class-style with `@tool` methods | `src/strands_template/tools/` |
 | 🔎 | Serper.dev web search + Strands' `web_fetch` (graceful no-key fallback) | `tools/serper_search.py` + `agents.py` |
 | 📚 | Plain-text knowledge files injected into every agent's system prompt | `knowledge/company_brief.txt` |
-| 🧠 | `SlidingWindowConversationManager` + `FileSessionManager` REPL | `main.py:chat` |
+| 🧠 | REPL with `context_manager="auto"` (summarizes long chats) + `SnapshotSessionManager` | `main.py:chat` |
 | 🎯 | **Per-agent model right-sizing** — Haiku 5.5 / Sonnet 5.6 / Opus 5.6 | `agents.py:_build_model` |
 | 🧱 | `agent(…, structured_output_model=AnalysisReport)` Pydantic schema | `workflow.py` + `schemas.py` |
 | 🛡️ | Markdown-shape guardrail with up-to-2 retries | `schemas.py:ensure_markdown_report` |
@@ -147,9 +147,24 @@ Postgres, Slack, …) by changing the `StdioServerParameters` block — see
 docker compose run --rm agent strands-chat my-session-id
 ```
 
-Wraps the editor agent with `SlidingWindowConversationManager` (window
-size 20) and `FileSessionManager` (saved under `.sessions/<id>/`). Quit
-with Ctrl-D; resume by passing the same id later.
+Wraps the editor agent with Strands' `context_manager="auto"` and a
+`SnapshotSessionManager` (saved under `.sessions/session/<id>/`). Quit with
+Ctrl-D; resume by passing the same id later.
+
+The whole conversation is sent on every turn until it fills about 85% of the
+model's context window (1M tokens for the default editor), so very long chats
+cost more per turn. Strands then replaces the older messages with a
+summary, keeping the most recent ones as they are. **Writing that summary is an
+extra, billed call to the editor's model.** The originals stay in the session,
+and the agent can look them up with the `retrieve_context` tool Strands adds.
+To shorten chats without summary calls, pass
+`context_manager={"strategies": ["overflow_protection"]}` in `main.py:chat`: it
+drops the oldest messages once the window is full.
+
+Chats saved by earlier versions of this template (`.sessions/session_<id>/`,
+written by the now deprecated `FileSessionManager`) are not loaded: the same id
+starts a new chat and the old files are left alone. To carry one over, follow
+Strands' [migration guide](https://strandsagents.com/docs/user-guide/sdk/agents/migrate-repository-sessions/).
 
 ## Tests
 

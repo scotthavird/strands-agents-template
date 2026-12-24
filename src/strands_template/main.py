@@ -34,23 +34,18 @@ def run() -> str:
 
 
 def chat() -> None:
-    """Interactive REPL with the editor agent + sliding-window memory + file-backed sessions."""
-    from pathlib import Path
-
-    from strands.agent.conversation_manager import SlidingWindowConversationManager
-    from strands.session.file_session_manager import FileSessionManager
+    """Interactive REPL with the editor agent + automatic context management + file-backed sessions."""
+    from strands.session import SnapshotSessionManager
+    from strands.storage import LocalFileStorage
 
     from strands_template.agents import build_editor
 
-    sessions_dir = Path(".sessions")
-    sessions_dir.mkdir(exist_ok=True)
-
     session_id = sys.argv[1] if len(sys.argv) > 1 else "default"
-    session_manager = FileSessionManager(session_id=session_id, storage_dir=str(sessions_dir))
-    conversation_manager = SlidingWindowConversationManager(window_size=20)
+    session_manager = SnapshotSessionManager(session_id, storage=LocalFileStorage(".sessions"))
 
     # Both must be passed at construction: that is when Strands restores the session and hooks up saving.
-    editor = build_editor(session_manager=session_manager, conversation_manager=conversation_manager)
+    # "auto" summarizes older messages, with an extra model call, once the context window is nearly full.
+    editor = build_editor(session_manager=session_manager, context_manager="auto")
 
     print(f"strands-chat — session_id={session_id} (Ctrl-D to exit)")
     while True:
