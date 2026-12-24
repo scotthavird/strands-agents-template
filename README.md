@@ -123,6 +123,9 @@ docker compose run --rm agent python examples/graph/research_graph.py "<topic>"
 docker compose run --rm agent python examples/swarm/research_swarm.py "<topic>"
 ```
 
+The graph and swarm examples cap the turns and tokens of a whole run; change
+`MAX_TURNS` and `MAX_TOTAL_TOKENS` at the top of either file to adjust them.
+
 ## MCP
 
 Strands has first-class **Model Context Protocol** support — three transports

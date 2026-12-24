@@ -15,3 +15,13 @@ Run:
 ```bash
 docker compose run --rm agent python examples/graph/research_graph.py
 ```
+
+## Limiting a run
+
+`MAX_TURNS` and `MAX_TOTAL_TOKENS` at the top of `research_graph.py` cap the whole run,
+not each agent. Change them there. They are passed as `limits=` when the graph
+is called; remove a key to drop that limit.
+
+Limits are checked before each model call, so the last call can go a little
+over the token limit. When one is reached the graph returns
+`Status.FAILED`, and the example prints which limit it was instead of a report.

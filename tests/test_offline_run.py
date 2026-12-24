@@ -29,6 +29,7 @@ class ScriptedModel(Model):
 
     def __init__(self):
         self.seen: list = []
+        self.handoff_to = None  # in a swarm, the agent to hand off to on the first call
 
     def update_config(self, **model_config):
         pass
@@ -42,6 +43,14 @@ class ScriptedModel(Model):
 
     async def stream(self, messages, tool_specs=None, system_prompt=None, **kwargs):
         self.seen.append([m["content"][0].get("text") for m in messages])
+        if self.handoff_to and len(self.seen) == 1 and any(s["name"] == "handoff_to_agent" for s in tool_specs or []):
+            handoff = {"agent_name": self.handoff_to, "message": "Your turn."}
+            yield {"messageStart": {"role": "assistant"}}
+            yield {"contentBlockStart": {"start": {"toolUse": {"toolUseId": "h1", "name": "handoff_to_agent"}}}}
+            yield {"contentBlockDelta": {"delta": {"toolUse": {"input": json.dumps(handoff)}}}}
+            yield {"contentBlockStop": {}}
+            yield {"messageStop": {"stopReason": "tool_use"}}
+            return
         wants_analysis = any(spec["name"] == "AnalysisReport" for spec in tool_specs or [])
         yield {"messageStart": {"role": "assistant"}}
         if wants_analysis:
@@ -100,3 +109,25 @@ def test_multi_agent_examples_run(model, name, capsys):
     path = next(p for p in _EXAMPLES if p.name == name)
     runpy.run_path(str(path), run_name="imported")["main"]("OpenCV")
     assert "COMPLETED" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["research_graph.py", "research_swarm.py"])
+def test_multi_agent_examples_stop_at_the_run_limit(model, name, monkeypatch, capsys):
+    # Two turns: research and analysis in the graph; the researcher's handoff and closing reply in the
+    # swarm. The next agent has taken none itself, so it only stops if the limit covers the whole run.
+    model.handoff_to = "analyst"
+    path = next(p for p in _EXAMPLES if p.name == name)
+    run = runpy.run_path(str(path), run_name="imported")["main"]
+    monkeypatch.setitem(run.__globals__, "MAX_TURNS", 2)
+
+    run("OpenCV")
+
+    assert len(model.seen) == 2
+    # Agents stream their replies as they work; what matters is what follows the status line.
+    out = capsys.readouterr().out.split(" status —")[1]
+    assert "FAILED" in out
+    assert "no finished report" in out
+    stopped = "report" if name == "research_graph.py" else "analyst"
+    assert f"Agent '{stopped}' stopped early (limit_turns)" in out
+    assert "Used 2 of 2 turns" in out
+    assert _REPORT[:20] not in out, "partial output should not be shown as a report"
