@@ -13,10 +13,26 @@ from __future__ import annotations
 
 import sys
 
-from strands.multiagent import Swarm
+from strands.multiagent import MultiAgentResult, Swarm
+from strands.multiagent.base import Status
 
 from strands_template.agents import build_agents
 from strands_template.observability import ConsoleHookProvider
+
+# Caps for the whole run, shared by all three agents. A normal run stays well below them.
+MAX_TURNS = 60  # one turn is one model call plus the tools it asks for
+MAX_TOTAL_TOKENS = 1_000_000  # input + output tokens across every model call
+
+
+def _explain_stop(result: MultiAgentResult) -> None:
+    """Say why the run stopped, instead of showing partial output as a report."""
+    print("The run stopped early, so there is no finished report.")
+    for node in result.results.values():
+        if node.status == Status.FAILED:
+            print(f"Reason: {node.result}")
+    usage = result.invocation_context.usage
+    print(f"Used {usage['turns_taken']} of {MAX_TURNS} turns and {usage['totalTokens']:,} of {MAX_TOTAL_TOKENS:,} tokens.")
+    print("If a limit stopped it, raise MAX_TURNS or MAX_TOTAL_TOKENS at the top of this file.")
 
 
 def main(topic: str) -> None:
@@ -29,8 +45,14 @@ def main(topic: str) -> None:
         max_iterations=20,
         execution_timeout=600.0,
     )
-    result = swarm(f"Research, analyse, and produce a report on: {topic}")
+    result = swarm(
+        f"Research, analyse, and produce a report on: {topic}",
+        limits={"turns": MAX_TURNS, "total_tokens": MAX_TOTAL_TOKENS},
+    )
     print("\n— swarm status —", getattr(result, "status", "unknown"))
+    if result.status == Status.FAILED:
+        _explain_stop(result)
+        return
     print(str(result)[:600])
 
 
