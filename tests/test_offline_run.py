@@ -10,6 +10,7 @@ import runpy
 from pathlib import Path
 
 import pytest
+from strands.context_manager import ContextManager
 from strands.models import Model
 
 from strands_template import agents, main, workflow
@@ -78,11 +79,13 @@ def test_workflow_runs_end_to_end(model, monkeypatch, tmp_path, capsys):
     assert "✓  AnalysisReport" in capsys.readouterr().out, "ConsoleHookProvider should log tool calls"
 
 
-def test_chat_session_survives_a_restart(model, monkeypatch, tmp_path):
+@pytest.fixture
+def chat(model, monkeypatch, tmp_path):
+    """Run the chat REPL for one line of input, then quit. Each call is a fresh start of the same session."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["strands-chat", "my-session"])
 
-    def chat(line):
+    def run(line):
         lines = iter([line])
 
         def fake_input(_prompt):
@@ -94,9 +97,24 @@ def test_chat_session_survives_a_restart(model, monkeypatch, tmp_path):
         monkeypatch.setattr("builtins.input", fake_input)
         main.chat()
 
+    return run
+
+
+def test_chat_session_survives_a_restart(model, chat):
     chat("first message")
     chat("second message")
     assert model.seen[-1] == ["first message", _REPORT, "second message"]
+
+
+def test_chat_uses_no_deprecated_strands_api(chat, monkeypatch, recwarn):
+    built = []
+    build_editor = agents.build_editor
+    monkeypatch.setattr(agents, "build_editor", lambda **kwargs: built.append(build_editor(**kwargs)) or built[-1])
+
+    chat("hello")
+
+    assert isinstance(built[0].context_manager, ContextManager)
+    assert [str(w.message) for w in recwarn if issubclass(w.category, DeprecationWarning)] == []
 
 
 @pytest.mark.parametrize("path", _EXAMPLES, ids=lambda p: p.name)

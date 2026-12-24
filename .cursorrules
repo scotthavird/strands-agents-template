@@ -35,7 +35,7 @@ docker compose run --rm agent pytest
 # Integration tests (hits a real LLM)
 RUN_INTEGRATION=1 docker compose run --rm agent pytest
 
-# Interactive REPL with file-backed sessions + sliding-window memory
+# Interactive REPL with file-backed sessions + automatic context management
 docker compose run --rm agent strands-chat my-session-id
 
 # Rebuild after dependency changes
