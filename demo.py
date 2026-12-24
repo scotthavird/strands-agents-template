@@ -77,14 +77,14 @@ def show_help() -> None:
 🔍 Strands Template Demo — Help
 
 What happens during a demo:
-  1. Researcher (Haiku 4.5) gathers sources via Serper + http_request.
-  2. Analyst (Sonnet 4.6) converts findings into a Pydantic AnalysisReport.
-  3. Editor (Opus 4.7) writes the final markdown report — saved to report.md.
+  1. Researcher (Claude Haiku) gathers sources via Serper + web_fetch.
+  2. Analyst (Claude Sonnet) converts findings into a Pydantic AnalysisReport.
+  3. Editor (Claude Opus) writes the final markdown report — saved to report.md.
 
 Best practices:
   • Be specific with topics for better results.
   • Set SERPER_API_KEY for live web search; without it the researcher uses
-    http_request only.
+    web_fetch only.
 
 Docker commands:
   docker compose run --rm agent python demo.py

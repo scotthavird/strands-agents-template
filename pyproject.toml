@@ -5,13 +5,12 @@ description = "Modern Strands Agents starter template — workflow, graph, swarm
 authors = [{ name = "Your Name", email = "you@example.com" }]
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "strands-agents[anthropic,otel]>=1.0",
-    "strands-agents-tools>=0.2",
+    # 1.71 is the first release that knows the default Claude models (agents.py).
+    "strands-agents[anthropic,otel,web-fetch]>=1.71",
     "pydantic>=2.11",
-    "pyyaml>=6.0",
+    "pyyaml>=6.0.2",
     "requests>=2.31",
-    "beautifulsoup4>=4.12",
-    "mcp>=1.2",
+    "mcp>=1.23",
 ]
 
 [project.optional-dependencies]

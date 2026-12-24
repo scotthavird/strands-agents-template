@@ -1,0 +1,25 @@
+version: 2
+updates:
+  # Moves the pins in constraints.txt. The ranges in pyproject.toml are floors
+  # for the APIs the code uses, so they only change when the code needs it.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    versioning-strategy: increase-if-necessary
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

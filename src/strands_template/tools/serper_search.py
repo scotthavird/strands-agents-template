@@ -31,7 +31,7 @@ def serper_search(query: str, num_results: int = 5) -> str:
     if not api_key:
         return (
             "[serper_search] SERPER_API_KEY not configured — web search is "
-            "disabled. Use http_request to fetch a specific URL instead, "
+            "disabled. Use web_fetch to read a specific URL instead, "
             "or set SERPER_API_KEY in .env to enable live search."
         )
 

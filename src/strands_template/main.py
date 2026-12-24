@@ -40,7 +40,7 @@ def chat() -> None:
     from strands.agent.conversation_manager import SlidingWindowConversationManager
     from strands.session.file_session_manager import FileSessionManager
 
-    from strands_template.agents import build_agents
+    from strands_template.agents import build_editor
 
     sessions_dir = Path(".sessions")
     sessions_dir.mkdir(exist_ok=True)
@@ -49,9 +49,8 @@ def chat() -> None:
     session_manager = FileSessionManager(session_id=session_id, storage_dir=str(sessions_dir))
     conversation_manager = SlidingWindowConversationManager(window_size=20)
 
-    _, _, editor = build_agents()
-    editor.conversation_manager = conversation_manager
-    editor.session_manager = session_manager
+    # Both must be passed at construction: that is when Strands restores the session and hooks up saving.
+    editor = build_editor(session_manager=session_manager, conversation_manager=conversation_manager)
 
     print(f"strands-chat — session_id={session_id} (Ctrl-D to exit)")
     while True:

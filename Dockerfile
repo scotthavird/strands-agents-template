@@ -9,10 +9,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml ./
 COPY src ./src
 COPY knowledge ./knowledge
-COPY README.md ./
+COPY README.md constraints.txt ./
 
-RUN pip install --no-cache-dir hatchling \
-    && pip install --no-cache-dir -e ".[dev]"
+# constraints.txt pins the upstream versions this template was last tested with.
+# uv provides `uvx`, which the MCP example uses to start its server.
+RUN pip install --no-cache-dir hatchling uv \
+    && pip install --no-cache-dir -c constraints.txt -e ".[dev]"
 
 COPY . .
 
