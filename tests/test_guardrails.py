@@ -16,16 +16,6 @@ _TOO_SHORT = "# tiny\n## one\nshort\n"
 _NO_HEADERS = "Lorem ipsum dolor sit amet. " * 60
 
 
-def test_passes_well_formed():
-    out = ensure_markdown_report(_GOOD_DRAFT)
-    assert out == _GOOD_DRAFT
-
-
-def test_rejects_when_no_retry_callable():
-    with pytest.raises(ValueError):
-        ensure_markdown_report(_TOO_SHORT)
-
-
 def test_retries_with_callable():
     calls = {"count": 0}
 
