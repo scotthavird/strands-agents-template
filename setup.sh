@@ -4,7 +4,6 @@
 export LC_ALL=C
 export LANG=C
 
-# Check if a project name was provided
 if [ "$#" -ne 1 ]; then
     echo "Usage: $0 your_project_name"
     echo "Example: $0 my_awesome_project"
@@ -16,7 +15,6 @@ PROJECT_NAME_PASCAL=$(echo "$PROJECT_NAME" | perl -pe 's/(^|_)./uc($&)/ge;s/_//g
 
 echo "🚀 Setting up your project: $PROJECT_NAME"
 
-# Rename files and directories
 echo "📁 Renaming directories..."
 if [ -d "src/strands_template" ]; then
     mkdir -p "src/$PROJECT_NAME"
@@ -24,25 +22,17 @@ if [ -d "src/strands_template" ]; then
     rm -r src/strands_template
 fi
 
-# Replace occurrences in files
 echo "📝 Updating file contents..."
 find . -type f -not -path '*/\.*' -not -path '*/venv/*' -not -name 'setup.sh' -exec sed -i.bak "s/strands_template/$PROJECT_NAME/g" {} +
 find . -type f -not -path '*/\.*' -not -path '*/venv/*' -not -name 'setup.sh' -exec sed -i.bak "s/StrandsTemplate/$PROJECT_NAME_PASCAL/g" {} +
 
-# Update README.md with project details
 echo "📝 Updating README.md..."
 if [ -f "README.md" ]; then
     sed -i.bak "s/# Strands Agents Template/# $PROJECT_NAME_PASCAL/" README.md
-
-    if [ ! -z "$PROJECT_DESCRIPTION" ]; then
-        sed -i.bak "2a\\\\n$PROJECT_DESCRIPTION\\n" README.md
-    fi
 fi
 
-# Clean up backup files
 find . -name "*.bak" -type f -delete
 
-# Update pyproject.toml with basic info
 echo "📦 Updating project metadata..."
 sed -i.bak "s/name = \"strands_template\"/name = \"$PROJECT_NAME\"/" pyproject.toml
 sed -i.bak "s/StrandsTemplate/$PROJECT_NAME_PASCAL/" pyproject.toml
@@ -51,32 +41,38 @@ rm -f pyproject.toml.bak
 echo "✨ Initial setup complete!"
 echo
 
-# Interactive project details update
 echo "📝 Let's update your project details:"
 echo
 
-read -p "Enter project description (press Enter to skip): " PROJECT_DESCRIPTION
+# Answers reach perl through the environment, so no character in them is treated as code.
+toml_string() {
+    TEXT="$1" perl -e '$_ = $ENV{TEXT}; s/(["\\])/\\$1/g; print "\"$_\""'
+}
+
+set_in_pyproject() {
+    KEY="$1" VALUE="$2" perl -pi -e 's/^\Q$ENV{KEY}\E = .*/$ENV{KEY} = $ENV{VALUE}/' pyproject.toml
+}
+
+read -r -p "Enter project description (press Enter to skip): " PROJECT_DESCRIPTION
 if [ ! -z "$PROJECT_DESCRIPTION" ]; then
-    sed -i.bak "s/description = \".*\"/description = \"$PROJECT_DESCRIPTION\"/" pyproject.toml
-    rm -f pyproject.toml.bak
+    set_in_pyproject description "$(toml_string "$PROJECT_DESCRIPTION")"
+    TEXT="$PROJECT_DESCRIPTION" perl -pi -e '$_ .= "\n$ENV{TEXT}\n" if $. == 1' README.md
 fi
 
 echo "Enter author details:"
-read -p "Name (press Enter to skip): " AUTHOR_NAME
-read -p "Email (press Enter to skip): " AUTHOR_EMAIL
+read -r -p "Name (press Enter to skip): " AUTHOR_NAME
+read -r -p "Email (press Enter to skip): " AUTHOR_EMAIL
 
 if [ ! -z "$AUTHOR_NAME" ] || [ ! -z "$AUTHOR_EMAIL" ]; then
     if [ -z "$AUTHOR_EMAIL" ]; then
-        sed -i.bak "s/authors = \[.*\]/authors = [{ name = \"$AUTHOR_NAME\" }]/" pyproject.toml
+        set_in_pyproject authors "[{ name = $(toml_string "$AUTHOR_NAME") }]"
     elif [ -z "$AUTHOR_NAME" ]; then
-        sed -i.bak "s/authors = \[.*\]/authors = [{ email = \"$AUTHOR_EMAIL\" }]/" pyproject.toml
+        set_in_pyproject authors "[{ email = $(toml_string "$AUTHOR_EMAIL") }]"
     else
-        sed -i.bak "s/authors = \[.*\]/authors = [{ name = \"$AUTHOR_NAME\", email = \"$AUTHOR_EMAIL\" }]/" pyproject.toml
+        set_in_pyproject authors "[{ name = $(toml_string "$AUTHOR_NAME"), email = $(toml_string "$AUTHOR_EMAIL") }]"
     fi
-    rm -f pyproject.toml.bak
 fi
 
-# Prompt for README update
 echo
 echo "📚 Would you like to update the README.md now? (y/N)"
 read -r response
@@ -98,12 +94,13 @@ echo "1. Review pyproject.toml if you need to make additional changes"
 echo "2. Copy .env.example to .env and add your provider credentials"
 echo "3. docker compose build && docker compose run --rm agent python -m $PROJECT_NAME.main"
 
-# Environment Setup
 echo
 echo "📄 Would you like to set up your environment file now? (y/N)"
 read -r response
 if [[ "$response" =~ ^([yY][eE][sS]|[yY])+$ ]]; then
-    if [ -f ".env.example" ]; then
+    if [ -e ".env" ]; then
+        echo "✅ Kept your existing .env file"
+    elif [ -f ".env.example" ]; then
         cp .env.example .env
         echo "✅ Created .env file"
         echo "⚠️  Remember to add either AWS Bedrock credentials or ANTHROPIC_API_KEY before running."
@@ -112,7 +109,6 @@ if [[ "$response" =~ ^([yY][eE][sS]|[yY])+$ ]]; then
     fi
 fi
 
-# Prompt to start Docker
 echo
 echo "🐳 Would you like to build the Docker image now? (y/N)"
 read -r response

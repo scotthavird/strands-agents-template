@@ -2,8 +2,8 @@
 """Graph variant of the research → analysis → report pipeline.
 
 Same three agents as the sequential workflow, wired through `GraphBuilder`.
-Demonstrates a conditional edge: the editor node only runs if the analyst's
-output passes a small confidence check.
+Demonstrates a conditional edge: the editor node only runs if the analyst
+wrote a substantial analysis.
 
 Run inside the container:
 
@@ -15,6 +15,7 @@ import sys
 
 from strands.multiagent import GraphBuilder, MultiAgentResult
 from strands.multiagent.base import Status
+from strands.multiagent.graph import GraphState
 
 from strands_template.agents import build_agents
 from strands_template.observability import ConsoleHookProvider
@@ -24,10 +25,9 @@ MAX_TURNS = 60  # one turn is one model call plus the tools it asks for
 MAX_TOTAL_TOKENS = 1_000_000  # input + output tokens across every model call
 
 
-def _analysis_is_strong(state) -> bool:
+def _analysis_is_strong(state: GraphState) -> bool:
     """Conditional edge predicate: only run the editor on substantial output."""
-    text = str(getattr(state, "result", "") or state)
-    return len(text) > 400
+    return len(str(state.results["analysis"])) > 400
 
 
 def _explain_stop(result: MultiAgentResult) -> None:
