@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ class ScriptedModel(Model):
 
     def __init__(self):
         self.seen: list = []
+        self.reply = _REPORT
         self.handoff_to = None  # in a swarm, the agent to hand off to on the first call
 
     def update_config(self, **model_config):
@@ -58,7 +60,7 @@ class ScriptedModel(Model):
             yield {"contentBlockStart": {"start": {"toolUse": {"toolUseId": "t1", "name": "AnalysisReport"}}}}
             yield {"contentBlockDelta": {"delta": {"toolUse": {"input": json.dumps(_ANALYSIS)}}}}
         else:
-            yield {"contentBlockDelta": {"delta": {"text": _REPORT}}}
+            yield {"contentBlockDelta": {"delta": {"text": self.reply if len(self.seen) > 1 else _REPORT}}}
         yield {"contentBlockStop": {}}
         yield {"messageStop": {"stopReason": "tool_use" if wants_analysis else "end_turn"}}
 
@@ -77,6 +79,16 @@ def test_workflow_runs_end_to_end(model, monkeypatch, tmp_path, capsys):
     assert (tmp_path / "report.md").read_text() == _REPORT
     assert '"claim": "claim 0"' in model.seen[-1][0], "the editor should receive the analyst's report"
     assert "✓  AnalysisReport" in capsys.readouterr().out, "ConsoleHookProvider should log tool calls"
+
+
+def test_console_script_exits_successfully(model, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["strands-template", "OpenCV"])
+
+    # The installed command is `sys.exit(run())`, so any return value but None or 0 is a failure.
+    with pytest.raises(SystemExit) as stopped:
+        sys.exit(main.run())
+    assert not stopped.value.code
 
 
 @pytest.fixture
@@ -126,6 +138,14 @@ def test_examples_import(path):
 def test_multi_agent_examples_run(model, name, capsys):
     path = next(p for p in _EXAMPLES if p.name == name)
     runpy.run_path(str(path), run_name="imported")["main"]("OpenCV")
+    assert "COMPLETED" in capsys.readouterr().out
+
+
+def test_graph_skips_the_editor_on_a_thin_analysis(model, capsys):
+    model.reply = "Unclear."  # from the analyst on; the research before it is still long
+    path = next(p for p in _EXAMPLES if p.name == "research_graph.py")
+    runpy.run_path(str(path), run_name="imported")["main"]("OpenCV")
+    assert len(model.seen) == 2, "only the researcher and the analyst should run"
     assert "COMPLETED" in capsys.readouterr().out
 
 

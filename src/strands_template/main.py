@@ -26,11 +26,11 @@ logger = logging.getLogger(__name__)
 enable_otel()
 
 
-def run() -> str:
+def run() -> None:
     """Run the sequential workflow. Topic from argv[1] (default 'OpenCV')."""
     topic = sys.argv[1] if len(sys.argv) > 1 else "OpenCV"
     logger.info("kickoff topic: %s", topic)
-    return run_workflow(topic)
+    run_workflow(topic)  # not returned: the console script would treat the text as a failure
 
 
 def chat() -> None:
