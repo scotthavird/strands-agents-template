@@ -3,7 +3,7 @@ name = "strands_template"
 version = "0.1.0"
 description = "Modern Strands Agents starter template — workflow, graph, swarm, MCP, sessions, structured output, hooks"
 authors = [{ name = "Your Name", email = "you@example.com" }]
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.10"
 dependencies = [
     # 1.71 is the first release that knows the default Claude models (agents.py).
     "strands-agents[anthropic,otel,web-fetch]>=1.71",
